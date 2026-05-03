@@ -1,0 +1,60 @@
+name: Self-test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  input-validation:
+    name: Verify input validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Reject missing api-key
+        id: no-key
+        continue-on-error: true
+        uses: ./
+        with:
+          api-key: ""
+          scenario-id: "test"
+          checkpoint-gcs-path: "test/model.pt"
+
+      - name: Verify failure
+        run: |
+          if [ "${{ steps.no-key.outcome }}" = "success" ]; then
+            echo "::error::Expected failure on missing api-key"
+            exit 1
+          fi
+          echo "Input validation correctly rejected missing api-key"
+
+  # Uncomment when staging environment and sample checkpoint are available:
+  #
+  # integration:
+  #   name: End-to-end evaluation
+  #   runs-on: ubuntu-latest
+  #   if: github.event_name == 'workflow_dispatch'
+  #   steps:
+  #     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+  #       with:
+  #         persist-credentials: false
+  #
+  #     - uses: ./
+  #       id: botci
+  #       with:
+  #         api-key: ${{ secrets.BOTMANIFOLD_API_KEY }}
+  #         scenario-id: "pickup-and-place-v1"
+  #         checkpoint-gcs-path: "demos/botci/franka_pick_place.pt"
+  #         api-url: "https://api-staging.botmanifold.com"
+  #
+  #     - name: Verify outputs
+  #       run: |
+  #         echo "Verdict: ${{ steps.botci.outputs.verdict }}"
+  #         echo "Confidence: ${{ steps.botci.outputs.confidence }}"
+  #         echo "Submission: ${{ steps.botci.outputs.submission-id }}"
+  #         echo "Detail URL: ${{ steps.botci.outputs.detail-url }}"
+  #         [ -n "${{ steps.botci.outputs.verdict }}" ] || exit 1
+  #         [ -n "${{ steps.botci.outputs.submission-id }}" ] || exit 1

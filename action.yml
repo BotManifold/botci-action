@@ -1,0 +1,65 @@
+name: 'BotCI Safety Check'
+description: 'Evaluate robot policy safety via BotManifold. Submits a checkpoint, polls for results, and fails CI if the safety check does not pass.'
+author: 'BotManifold'
+
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  api-key:
+    description: 'BotManifold API key. Create one at https://botmanifold.com/settings/api-keys'
+    required: true
+  scenario-id:
+    description: 'Evaluation scenario ID. Use list_scenario_suites to discover available IDs.'
+    required: true
+  checkpoint-gcs-path:
+    description: 'GCS object path to the policy checkpoint (without gs:// prefix)'
+    required: true
+  timeout:
+    description: 'Maximum seconds to wait for evaluation to complete'
+    required: false
+    default: '600'
+  api-url:
+    description: 'BotManifold API base URL'
+    required: false
+    default: 'https://api.botmanifold.com'
+
+outputs:
+  verdict:
+    description: 'Evaluation verdict: pass, fail, or error'
+    value: ${{ steps.botci.outputs.verdict }}
+  confidence:
+    description: 'Verdict confidence score (0.0–1.0)'
+    value: ${{ steps.botci.outputs.confidence }}
+  submission-id:
+    description: 'BotManifold submission ID'
+    value: ${{ steps.botci.outputs.submission-id }}
+  detail-url:
+    description: 'Link to evaluation result on botmanifold.com'
+    value: ${{ steps.botci.outputs.detail-url }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate inputs
+      shell: bash
+      run: |
+        # Reject inputs with shell metacharacters
+        for input_val in "${{ inputs.scenario-id }}" "${{ inputs.checkpoint-gcs-path }}"; do
+          if echo "$input_val" | grep -qE '[;&|`$(){}[\]<>\\!]'; then
+            echo "::error::Input contains invalid characters"
+            exit 1
+          fi
+        done
+
+    - name: Run BotCI safety check
+      id: botci
+      shell: bash
+      env:
+        INPUT_API_KEY: ${{ inputs.api-key }}
+        INPUT_SCENARIO_ID: ${{ inputs.scenario-id }}
+        INPUT_CHECKPOINT_GCS_PATH: ${{ inputs.checkpoint-gcs-path }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_API_URL: ${{ inputs.api-url }}
+      run: bash "${{ github.action_path }}/scripts/botci.sh"
